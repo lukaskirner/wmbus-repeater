@@ -28,3 +28,6 @@ _bmad-output/
 *.bak
 *.tmp
 *.tmp.*
+
+# ESP Home
+.esphome/
