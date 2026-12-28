@@ -1,0 +1,74 @@
+# Heltec WiFi LoRa 32 V3 as a wireless M-Bus repeater (T1/C1, 868.95 MHz).
+# No Home Assistant, no Wi-Fi, no MQTT.
+# The "components" folder must be in the same folder as this file.
+# ALWAYS connect the 868 MHz antenna before powering the board.
+
+esphome:
+  name: heltec-v3-wmbus-repeater
+  min_version: 2026.1.3
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 8MB
+  cpu_frequency: 160MHz
+  framework:
+    type: esp-idf
+
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [wmbus_radio, wmbus_repeater]
+
+logger:
+  level: INFO
+  hardware_uart: UART0
+
+switch:
+  - platform: gpio
+    id: vext
+    pin: GPIO36
+    internal: true
+    inverted: true
+    restore_mode: ALWAYS_ON
+
+spi:
+  clk_pin: GPIO9
+  mosi_pin: GPIO10
+  miso_pin: GPIO11
+
+wmbus_radio:
+  radio_type: SX1262
+  cs_pin: GPIO8
+  reset_pin: GPIO12
+  busy_pin: GPIO13
+  irq_pin:
+    number: GPIO14
+    mode: input
+  has_tcxo: true
+  tcxo_voltage: "1.8v"
+  sx1262_tcxo_startup_ms: 5
+  clear_device_errors_on_boot: true
+  dio2_rf_switch: true # needed for transmitting
+  rx_gain: boosted
+  long_gfsk_packets: false
+  listen_mode: both # T1 and C1
+  diagnostic_mode: normal
+  repeater: true # upstream option, means: no MQTT
+
+wmbus_repeater:
+  # Step 1: leave the list empty. The board only listens and logs meter IDs.
+  # Step 2: enter your meters as shown in the log, in quotes, and flash again:
+  #   meters: ["12345678", "01234567"]
+  meters: []
+
+  transmit_mode: same # same, t1 or c1 (what your receiver understands)
+  transmit_power: 12 # dBm, 14 is the maximum (antenna up to about 2 dBi)
+  delay_min: 5s
+  delay_max: 25s
+  min_interval: 60s # at most one repeat per meter in this time
+
+  # Some meters send telegrams without a hop bit. true repeats them unchanged.
+  # Only use this with a meters list and with a single repeater in range.
+  repeat_unmarked: false
