@@ -1442,6 +1442,9 @@ void Radio::receive_frame() {
     // A scan request wakes this task (on_spectrum_cmd_); leave before the
     // wakeup is counted or treated as a frame. receiver_task() runs the scan.
     if (this->spectrum_start_req_.load(std::memory_order_acquire)) return;
+    // Same for a transmission, unless a frame came in at the same moment: that
+    // one is read out first.
+    if (this->tx_state_.load(std::memory_order_acquire) == TX_REQUESTED && !this->radio->frame_pending()) return;
     if (notified) {
       got_irq = true;
       this->diag_rx_path_.irq_fired++;
@@ -1847,9 +1850,33 @@ void Radio::receiver_task(Radio *arg) {
   while (true) {
     if (arg->spectrum_start_req_.load(std::memory_order_acquire))
       arg->run_spectrum_scan_();
+    else if (arg->tx_state_.load(std::memory_order_acquire) == TX_REQUESTED)
+      arg->run_tx_();
     else
       arg->receive_frame();
   }
+}
+
+bool Radio::request_tx(std::vector<uint8_t> &&payload, uint32_t deviation_hz, int8_t power_dbm) {
+  if (this->receiver_task_handle_ == nullptr || this->tx_state_.load(std::memory_order_acquire) != TX_IDLE)
+    return false;
+  this->tx_payload_ = std::move(payload);
+  this->tx_deviation_hz_ = deviation_hz;
+  this->tx_power_dbm_ = power_dbm;
+  this->tx_state_.store(TX_REQUESTED, std::memory_order_release);
+  xTaskNotifyGive(this->receiver_task_handle_);
+  return true;
+}
+
+Radio::TxState Radio::poll_tx() {
+  const auto state = (TxState) this->tx_state_.load(std::memory_order_acquire);
+  if (state == TX_DONE || state == TX_FAILED) this->tx_state_.store(TX_IDLE, std::memory_order_release);
+  return state;
+}
+
+void Radio::run_tx_() {
+  const bool ok = this->radio->transmit(this->tx_payload_, this->tx_deviation_hz_, this->tx_power_dbm_);
+  this->tx_state_.store(ok ? TX_DONE : TX_FAILED, std::memory_order_release);
 }
 
 void Radio::add_frame_handler(std::function<void(Frame *)> &&callback) {

@@ -260,11 +260,23 @@ public:
 
   void add_frame_handler(std::function<void(Frame *)> &&callback);
 
+  // Local addition, not part of upstream. One transmission at a time: the main
+  // task hands it over, the receiver task (the only owner of the radio) sends it.
+  enum TxState : uint8_t { TX_IDLE = 0, TX_REQUESTED = 1, TX_DONE = 2, TX_FAILED = 3 };
+  bool request_tx(std::vector<uint8_t> &&payload, uint32_t deviation_hz, int8_t power_dbm);
+  // TX_DONE and TX_FAILED are reported once, then the state is TX_IDLE again.
+  TxState poll_tx();
+
 protected:
   static void wakeup_receiver_task_from_isr(TaskHandle_t *arg);
   static void receiver_task(Radio *arg);
 
   RadioTransceiver *radio{nullptr};
+  void run_tx_();
+  std::atomic<uint8_t> tx_state_{TX_IDLE};
+  std::vector<uint8_t> tx_payload_;
+  uint32_t tx_deviation_hz_{50000};
+  int8_t tx_power_dbm_{0};
   TaskHandle_t receiver_task_handle_{nullptr};
   QueueHandle_t packet_queue_{nullptr};
   // Stack for the dedicated radio_recv task. Default stays at 3 KB so existing

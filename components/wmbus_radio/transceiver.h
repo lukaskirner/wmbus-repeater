@@ -50,12 +50,15 @@ public:
   virtual int8_t get_rssi() = 0;
   virtual const char *get_name() = 0;
 
-  // No transmit API on purpose. This component is a receiver: it listens,
-  // validates and republishes. A TX test path existed briefly (added 0ba1df5,
-  // removed 6318cd4) and left behind config fields and a virtual that no
-  // driver implemented, which read as a working feature to anyone browsing the
-  // source. If transmitting is ever needed, it belongs in a separate project,
-  // not behind an undocumented switch here.
+  // Local addition, not part of upstream (upstream is receive-only on purpose).
+  // Sends payload behind a wM-Bus preamble and the 0x543D sync word, then goes
+  // back to reception. Receiver task only. False = not sent.
+  virtual bool transmit(const std::vector<uint8_t> &payload, uint32_t deviation_hz, int8_t power_dbm) {
+    return false;
+  }
+
+  // True while the radio signals a received frame (IRQ line high, SX126x).
+  bool frame_pending() const { return this->irq_pin_ != nullptr && this->irq_pin_->digital_read(); }
 
   // Radio-specific recovery hints for the upper RX pipeline.
   // Default: keep the generic strict path.

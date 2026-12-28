@@ -138,6 +138,7 @@ class SX1262 : public RadioTransceiver {
 
   void setup() override;
   void restart_rx() override;
+  bool transmit(const std::vector<uint8_t> &payload, uint32_t deviation_hz, int8_t power_dbm) override;
   optional<uint8_t> read() override;
   int8_t get_rssi() override;
   bool read_channel_rssi_dbm(int8_t *out) override;
